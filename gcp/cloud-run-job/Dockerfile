@@ -11,16 +11,23 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-FROM google/cloud-sdk
+# Pin the base image via build arg so upstream changes can't silently break builds.
+# NOTE: since gcloud 592.0.0 google/cloud-sdk images no longer ship system python3
+# (gcloud uses its bundled interpreter) and apt lists are empty, so python3 must be
+# installed explicitly after `apt-get update`.
+ARG BASE_IMAGE=google/cloud-sdk:slim
+FROM ${BASE_IMAGE}
 
-RUN apt-get install -y python3-venv
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 ENV VENV=/opt/venv
 RUN python3 -m venv $VENV
 ENV PATH="$VENV/bin:$PATH"
 
 WORKDIR /arp
 COPY app/requirements.txt .
-RUN python3 -m pip install -r requirements.txt --require-hashes --no-deps
+RUN python3 -m pip install --no-cache-dir -r requirements.txt --require-hashes --no-deps
 
 # bake the application in (no GCS pull at runtime)
 COPY app ./app

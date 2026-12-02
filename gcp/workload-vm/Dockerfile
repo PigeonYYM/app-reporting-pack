@@ -1,6 +1,10 @@
-FROM google/cloud-sdk
+ARG BASE_IMAGE=google/cloud-sdk:slim
+FROM ${BASE_IMAGE}
 
-RUN apt-get install -y python3-venv
+# gcloud >= 592.0.0 images ship no system python3 and empty apt lists.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv git ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
 ENV VENV=/opt/venv
 RUN python3 -m venv $VENV
 ENV PATH="$VENV/bin:$PATH"

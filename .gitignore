@@ -2,3 +2,10 @@ __pycache__
 *.swp
 .venv
 tags
+
+# credentials & local runtime files
+google-ads.yaml
+service_account*.json
+*.pem
+*.p12
+.env

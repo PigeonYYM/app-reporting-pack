@@ -1,0 +1,25 @@
+# Files excluded from `gcloud builds submit` source uploads (gcp/setup.sh build_docker_image).
+# The Cloud Run job image only needs app/, gcp/cloud-run-job/ and gcp/settings.ini.
+.gcloudignore
+.git
+.gitignore
+.github/
+.idea/
+.claude/
+.jbeval/
+.pytest_cache/
+.venv/
+__pycache__/
+*.pyc
+docs/
+tests/
+gcp/legacy/
+
+# Credentials / secrets must never be uploaded to Cloud Build or baked into the image.
+# Runtime credentials are read from the GCS config bucket mounted at /config.
+google-ads.yaml
+*.json
+*.pem
+*.p12
+*.key
+.env

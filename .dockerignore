@@ -1,0 +1,24 @@
+# Files excluded from the Docker build context (local `docker build` / docker-compose).
+# Keep in sync with .gcloudignore. Credentials are mounted as volumes at runtime
+# (see docker-compose.yaml), never baked into the image.
+.dockerignore
+.git
+.gitignore
+.github
+.idea
+.claude
+.jbeval
+.pytest_cache
+.venv
+**/__pycache__
+**/*.pyc
+docs
+tests
+gcp/legacy
+
+**/google-ads.yaml
+**/*.json
+**/*.pem
+**/*.p12
+**/*.key
+**/.env
