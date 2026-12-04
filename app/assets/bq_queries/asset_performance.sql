@@ -43,7 +43,7 @@ ASSERT {{ (column in xday_columns) | lower }}
 {% set selector_count = (event.get('conversion_name') is not none) | int + (event.get('conversion_name_regex') is not none) | int + (event.get('conversion_id') is not none) | int %}
 ASSERT {{ (selector_count == 1) | lower }}
   AS 'Each xday_conversions entry must specify exactly one conversion_name, conversion_name_regex or conversion_id';
-ASSERT {{ (event.get('value_field', 'conversions') in xday_value_fields) | lower }}
+ASSERT {{ (event.get('value_field', 'all_conversions') in xday_value_fields) | lower }}
   AS 'xday_conversions value_field must be conversions, conversions_value, all_conversions or all_conversions_value';
 {% endfor %}
 
@@ -185,7 +185,7 @@ AS (
         {% set column = metric ~ '_' ~ day ~ '_day' %}
         {% set event = xday_events.get(column) %}
         {% if event %}
-        {% set value_field = event.get('value_field', 'conversions_value' if metric == 'payment_amount' else 'conversions') %}
+        {% set value_field = event.get('value_field', 'all_conversions_value' if metric == 'payment_amount' else 'all_conversions') %}
         CAST(SUM(CASE
           {% if event.get('conversion_id') is not none %}
           WHEN CAST(C.conversion_id AS STRING) = {{ event.conversion_id | string | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') }}
@@ -205,7 +205,7 @@ AS (
               AND CM.conversion_name = {{ event.conversion_name | tojson | replace('{', '\\u007b') | replace('}', '\\u007d') }}
           )
           {% endif %}
-          THEN COALESCE(C.{{ value_field if value_field in xday_value_fields else 'conversions' }}, 0)
+          THEN COALESCE(C.{{ value_field if value_field in xday_value_fields else 'all_conversions' }}, 0)
           ELSE 0
         END) AS FLOAT64) AS {{column}},
         {% else %}

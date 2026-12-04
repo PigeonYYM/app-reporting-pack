@@ -142,12 +142,12 @@ class XDayConversionsTest(unittest.TestCase):
 
     def add_event(
         self, conversion_id, count, value=0, grain=BASE_GRAIN,
-        all_count=999, all_value=99999,
+        primary_count=999, primary_value=99999,
     ):
-        # Deliberately different all-conversion values catch field mixups.
+        # Deliberately different primary conversion values catch field mixups.
         self.db.execute(
             "INSERT INTO asset_conversion_split VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (*grain, conversion_id, count, all_count, value, all_value),
+            (*grain, conversion_id, primary_count, count, primary_value, value),
         )
 
     def add_reported_xday_events(self, name_factory=None):
@@ -228,6 +228,26 @@ class XDayConversionsTest(unittest.TestCase):
 
         self.assertEqual({column: row[column] for column in COLUMNS}, expected)
 
+    def test_secondary_conversion_actions_with_zero_primary_conversions_are_reported(self):
+        self.db.executemany(
+            "INSERT INTO app_conversions_mapping VALUES (?, ?)",
+            [
+                (101, "com.bhk.newslgkr (Android) s2s_d1_payer 2026-11-18T14:51:32.373"),
+                (102, "com.bhk.newslgkr (Android) s2s_d1_revenue 2026-11-18T14:51:53.638"),
+                (103, "com.bhk.newslgkr (Android) s2s_d1_retain 2026-11-18T09:51:28.797"),
+            ],
+        )
+        self.add_event(101, 114.0, 114.0, primary_count=0.0, primary_value=0.0)
+        self.add_event(102, 132.0, 456.5, primary_count=0.0, primary_value=0.0)
+        self.add_event(103, 1753.0, 1789.0, primary_count=0.0, primary_value=0.0)
+
+        row, = self.evaluate()
+
+        self.assertEqual(row["paying_users_1_day"], 114.0)
+        self.assertEqual(row["payment_count_1_day"], 132.0)
+        self.assertEqual(row["payment_amount_1_day"], 456.5)
+        self.assertEqual(row["retained_users_1_day"], 1753.0)
+
     def test_conversion_name_selector_remains_exact(self):
         self.db.execute(
             "INSERT INTO app_conversions_mapping VALUES (?, ?)",
@@ -270,7 +290,7 @@ class XDayConversionsTest(unittest.TestCase):
             )
             self.assertEqual(event.get("conversion_name_regex"), expected_regex)
             self.assertNotIn("conversion_name", event)
-            default_field = "conversions_value" if metric == "payment_amount" else "conversions"
+            default_field = "all_conversions_value" if metric == "payment_amount" else "all_conversions"
             self.assertEqual(event.get("value_field", default_field), default_field)
             mapping.append({column: event})
 
@@ -424,7 +444,7 @@ class XDayConversionsTest(unittest.TestCase):
         self.assertEqual(row["payment_amount_1_day"], 30)
 
     def test_value_field_override_uses_the_reported_value(self):
-        self.add_event(101, 2, 11.5, all_count=17, all_value=23.5)
+        self.add_event(101, 17, 23.5, primary_count=2, primary_value=11.5)
         row, = self.evaluate({
             "paying_users_1_day": {
                 "conversion_id": 101, "value_field": "conversions"
@@ -606,8 +626,8 @@ class NonAppXDayConversionsTest(unittest.TestCase):
         self.insert(f"{kind}_conversion_split", {
             **dict(zip(dimensions, grain or default_grain)),
             "conversion_id": conversion_id, "conversion_name": name,
-            "conversions": count, "conversions_value": value,
-            "all_conversions": 999, "all_conversions_value": 99999,
+            "conversions": 999, "conversions_value": 99999,
+            "all_conversions": count, "all_conversions_value": value,
             **overrides,
         })
 
@@ -681,6 +701,32 @@ class NonAppXDayConversionsTest(unittest.TestCase):
                 self.assertEqual(row["retained_users_1_day"], 4.5)
                 self.assertEqual(row["cost"], 1)
 
+    def test_secondary_conversion_actions_with_zero_primary_conversions_are_reported(self):
+        for kind in self.SOURCES:
+            with self.subTest(kind=kind):
+                self.add_performance(kind)
+                for index, (event, count, value) in enumerate((
+                    ("payer", 114.0, 114.0),
+                    ("revenue", 132.0, 456.5),
+                    ("retain", 1753.0, 1789.0),
+                )):
+                    self.add_event(
+                        kind, count, value, conversion_id=101 + index,
+                        name=(
+                            f"com.bhk.newslgkr (Android) s2s_d1_{event} "
+                            "2026-11-18T14:51:32.373"
+                        ),
+                        conversions=0.0, conversions_value=0.0,
+                    )
+
+                row, = self.evaluate(kind)
+
+                self.assertEqual(row["paying_users_1_day"], 114.0)
+                self.assertEqual(row["payment_count_1_day"], 132.0)
+                self.assertEqual(row["payment_amount_1_day"], 456.5)
+                self.assertEqual(row["retained_users_1_day"], 1753.0)
+                self.assertEqual(row["cost"], 1)
+
     def test_each_source_grain_is_isolated_including_video_reuse_across_ads(self):
         for kind, (_, _, dimensions, base) in self.SOURCES.items():
             with self.subTest(kind=kind):
@@ -740,20 +786,20 @@ class NonAppXDayConversionsTest(unittest.TestCase):
         name = "custom 'event' \\ {day}"
         mapping = [
             {"paying_users_1_day": {"conversion_id": "101"}},
-            {"payment_count_1_day": {"conversion_name": name, "value_field": "all_conversions"}},
-            {"payment_amount_1_day": {"conversion_id": 101, "value_field": "conversions_value"}},
-            {"retained_users_1_day": {"conversion_name": name, "value_field": "all_conversions_value"}},
+            {"payment_count_1_day": {"conversion_name": name, "value_field": "conversions"}},
+            {"payment_amount_1_day": {"conversion_id": 101, "value_field": "all_conversions_value"}},
+            {"retained_users_1_day": {"conversion_name": name, "value_field": "conversions_value"}},
             {"paying_users_2_day": {"conversion_name": "missing"}},
         ]
         for kind, (path, _, _, _) in self.SOURCES.items():
             with self.subTest(kind=kind):
                 self.add_performance(kind)
-                self.add_event(kind, 2, 11.5, name=name, all_conversions=17, all_conversions_value=23.5)
+                self.add_event(kind, 17, 23.5, name=name, conversions=2, conversions_value=11.5)
                 render(path, mapping).format(
                     bq_dataset="input", target_dataset="output", date_iso="20261101"
                 )
                 row, = self.evaluate(kind, mapping)
-                self.assertEqual([row[column] for column in COLUMNS[:5]], [2, 17, 11.5, 23.5, 0])
+                self.assertEqual([row[column] for column in COLUMNS[:5]], [17, 2, 23.5, 11.5, 0])
                 self.assertTrue(all(row[column] is None for column in COLUMNS[5:]))
 
                 disabled, = self.evaluate(kind, [{}])

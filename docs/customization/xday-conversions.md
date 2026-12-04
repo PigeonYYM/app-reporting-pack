@@ -12,10 +12,10 @@
 
 | 字段 | 指标 | 默认事件 token | 取值字段 |
 | --- | --- | --- | --- |
-| `paying_users_X_day` | X 日付费人数 | `s2s_dX_payer` | `conversions` |
-| `payment_count_X_day` | X 日付费次数 | `s2s_dX_revenue` | `conversions` |
-| `payment_amount_X_day` | X 日付费金额 | `s2s_dX_revenue` | `conversions_value` |
-| `retained_users_X_day` | X 日留存用户数 | `s2s_dX_retain` | `conversions` |
+| `paying_users_X_day` | X 日付费人数 | `s2s_dX_payer` | `all_conversions` |
+| `payment_count_X_day` | X 日付费次数 | `s2s_dX_revenue` | `all_conversions` |
+| `payment_amount_X_day` | X 日付费金额 | `s2s_dX_revenue` | `all_conversions_value` |
+| `retained_users_X_day` | X 日留存用户数 | `s2s_dX_retain` | `all_conversions` |
 
 默认映射通过边界受控的正则匹配完整 Google Ads 转化操作名称中的事件 token，
 同时兼容带 `g_` 前缀的 `g_s2s_dX_*`。例如
@@ -24,8 +24,9 @@
 `prefix_s2s_d1_payer` 不会被误当成 D1 付费人数。
 
 例如 `s2s_d1_revenue` 同时提供 1 日付费次数与 1 日付费金额，分别读取
-`conversions` 和 `conversions_value`；D2～D7 使用同样的命名规则。
-这里的字段名来自现有素材转化数据表，对应 Google Ads 的同名指标。
+`all_conversions` 和 `all_conversions_value`；D2～D7 使用同样的命名规则。
+这里的字段名来自现有素材转化数据表，对应 Google Ads 的同名指标。默认采用全部转化口径，
+以便兼容 Google Ads 中通常将 D1～D7 观察事件设为次要转化操作（Secondary）的场景。
 
 这些列直接聚合各事件上报的计量。人数应映射到已按业务口径统计人数的事件，
 不能用普通支付次数事件替代。报表没有用户 ID，不会额外做用户去重。
@@ -46,16 +47,16 @@ gaarf-bq:
       xday_conversions:
         - paying_users_1_day:
             conversion_name_regex: '(?:^|[^A-Za-z0-9_])(?:g_)?s2s_d1_payer(?:[^A-Za-z0-9_]|$)'
-            value_field: conversions
+            value_field: all_conversions
         - payment_count_1_day:
             conversion_name_regex: '(?:^|[^A-Za-z0-9_])(?:g_)?s2s_d1_revenue(?:[^A-Za-z0-9_]|$)'
-            value_field: conversions
+            value_field: all_conversions
         - payment_amount_1_day:
             conversion_name_regex: '(?:^|[^A-Za-z0-9_])(?:g_)?s2s_d1_revenue(?:[^A-Za-z0-9_]|$)'
-            value_field: conversions_value
+            value_field: all_conversions_value
         - retained_users_1_day:
             conversion_name_regex: '(?:^|[^A-Za-z0-9_])(?:g_)?s2s_d1_retain(?:[^A-Za-z0-9_]|$)'
-            value_field: conversions
+            value_field: all_conversions
 ```
 
 显式配置会替换整组默认映射。若只配置上述 D1 示例，D2～D7 列将为 NULL；
@@ -73,18 +74,20 @@ gaarf-bq:
 - `conversion_id` 精确匹配转化 ID，支持整数或字符串；推荐在事件名称可能重复时使用。
 - `value_field` 可选，支持 `conversions`、`conversions_value`、
   `all_conversions` 和 `all_conversions_value`。
-  默认人数、次数取 `conversions`，金额取 `conversions_value`。
-  如需采用全部转化口径，可显式覆盖，例如：
+  默认人数、次数与留存取 `all_conversions`，金额取 `all_conversions_value`，
+  避免 Google Ads 次要转化操作（Secondary）在 `conversions` / `conversions_value` 中为 0。
+  如需只统计主转化（Primary）口径，可显式覆盖，例如：
 
 ```yaml
 - payment_amount_1_day:
     conversion_name_regex: '(?:^|[^A-Za-z0-9_])(?:g_)?s2s_d1_revenue(?:[^A-Za-z0-9_]|$)'
-    value_field: all_conversions_value
+    value_field: conversions_value
 ```
 
-若旧运行配置已经显式写出 `conversion_name: g_s2s_dX_*`，需改为当前模板中的
-`conversion_name_regex`，或删除整组 `xday_conversions` 以使用内置默认映射。
-只升级代码不会改写已有的显式配置。
+若旧运行配置已经显式写出 `conversion_name: g_s2s_dX_*` 或 `value_field: conversions` /
+`conversions_value`，需改为当前模板中的 `conversion_name_regex` 与
+`all_conversions` / `all_conversions_value`，或删除整组 `xday_conversions`
+以使用内置默认映射。只升级代码不会改写已有的显式配置。
 
 可从现有事件映射表查询名称和 ID：
 
