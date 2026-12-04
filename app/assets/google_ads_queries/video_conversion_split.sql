@@ -17,6 +17,7 @@ SELECT
   segments.date AS date,
   customer.id AS account_id,
   campaign.id AS campaign_id,
+  campaign.advertising_channel_type AS campaign_type,
   ad_group.id AS ad_group_id,
   ad_group_ad.ad.id AS ad_id,
   video.id AS video_id,

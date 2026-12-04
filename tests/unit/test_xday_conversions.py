@@ -962,6 +962,15 @@ class XDayOutputSchemaTest(unittest.TestCase):
                 resource = "video" if kind == "video" else "ad_group_ad"
                 self.assertRegex(query, rf"\bFROM\s+{resource}\b")
                 self.assertRegex(query, rf"campaign\.advertising_channel_type\s*=\s*\"{kind.upper()}\"")
+                if kind == "video":
+                    select_clause = re.search(
+                        r"\bSELECT\b(.*?)\bFROM\b", query, re.DOTALL | re.I
+                    )
+                    self.assertIsNotNone(select_clause)
+                    self.assertRegex(
+                        select_clause.group(1),
+                        r"\bcampaign\.advertising_channel_type\b",
+                    )
         video_query = (directory / "video.sql").read_text()
         self.assertRegex(video_query, r"customer\.id\s+AS\s+account_id")
         self.assertRegex(video_query, r'campaign\.advertising_channel_type\s*=\s*"VIDEO"')
